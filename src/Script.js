@@ -38,34 +38,28 @@ function getEngines() {
         case 'All':
             engines = allEngines;
             break;
+
         default:
             let matchingRoles = [];
             switch (role) {
                 case 'Freight':
                     matchingRoles.push(
-                        Role.Freight,
-                        Role.FreightJoker,
-                        Role.HeavyFreight,
-                        Role.HeavyFreightJoker,
+                        Role.GeneralPurpose,
                         Role.LightFreight,
-                        Role.LightFreightJoker,
+                        Role.Freight,
+                        Role.HeavyFreight,
                         Role.SuperHeavyFreight,
-                        Role.SuperHeavyFreightJoker,
                         Role.UltraHeavyFreight,
-                        Role.UltraHeavyFreightJoker
                     );
                     break;
                 case 'General Purpose / Express':
                     matchingRoles.push(
-                        Role.Express,
                         Role.GeneralPurpose,
-                        Role.GeneralPurposeExpress,
-                        Role.GeneralPurposeExpressJoker,
-                        Role.HeavyGeneralPurposeExpress,
-                        Role.HeavyGeneralPurposeExpressJoker,
-                        Role.SuperHeavyGeneralPurposeExpress,
-                        Role.SuperHeavyGeneralPurposeExpressJoker,
-                        Role.UltraHeavyGeneralPurposeExpress,
+                        Role.LightExpress,
+                        Role.Express,
+                        Role.HeavyExpress,
+                        Role.SuperHeavyExpress,
+                        Role.UltraHeavyExpress,
                     );
                     break;
                 case 'Railcars / Multiple-Unit Trains':
@@ -403,7 +397,7 @@ function calculateNextSpeed2(currentSpeed, totalTrainMass, trainParts, dragCoeff
 }
 
 /**
- * 
+ *
  * @param massOfPartsOnInclineInT
  * @param massOfPartsOnDeclineInT
  * @param slopeSteepness 1-10, default 3
@@ -413,8 +407,8 @@ function getSlopeResistanceFromSourceCode(massOfPartsOnInclineInT, massOfPartsOn
 }
 
 /**
- * 
- * @param {Speed} currentSpeed 
+ *
+ * @param {Speed} currentSpeed
  * @param {Mass} trainMass
  * @param {Power} trainPower
  * @param {TractiveEffort} trainMaxTe

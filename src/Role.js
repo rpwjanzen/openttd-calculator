@@ -5,18 +5,18 @@
 export const Role = Object.freeze({
 
     // General Purpose / Express
-    LightExpress: 'LightExpress',
-    Express: 'Express',
-    HeavyExpress: 'Heavy Express',
-    SuperHeavyExpress: 'Super Heavy Express',
-    UltraHeavyExpress: 'Ultra Heavy Express',
+    LightExpress: 'branch_express',
+    Express: 'express',
+    HeavyExpress: 'heavy_express',
+    SuperHeavyExpress: 'super_heavy_express',
+    UltraHeavyExpress: 'ultra_heavy_express',
 
     // Freight
-    LightFreight: 'Light Freight',
-    Freight: 'Freight',
-    HeavyFreight: 'Heavy Freight',
-    SuperHeavyFreight: 'Super Heavy Freight',
-    UltraHeavyFreight: 'Ultra Heavy Freight',
+    LightFreight: 'branch_freight',
+    Freight: 'freight',
+    HeavyFreight: 'heavy_freight',
+    SuperHeavyFreight: 'super_heavy_freight',
+    UltraHeavyFreight: 'ultra_heavy_freight',
 
     // Railcars
     PassengerRailbusHighCapacity: 'Passenger Railbus High Capacity',
@@ -26,6 +26,7 @@ export const Role = Object.freeze({
 
     // Express Railcars
     PassengerRailcarExpress: 'Passenger Railcar Express',
+    MailRailcarExpress: 'MailRailcarExpress',
 
     // InterCity Express
     InterCityExpress: 'InterCity Express',
@@ -40,7 +41,7 @@ export const Role = Object.freeze({
     Lolz: 'Lolz',
 
     // Narrow Gauge
-    GeneralPurpose: 'General Purpose',
+    GeneralPurpose: 'universal',
 
     // Metro
     PassengerVeryHighCapacityUrban: 'Passenger Very High Capacity Urban',

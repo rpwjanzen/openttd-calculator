@@ -3,10 +3,10 @@
  * @enum {string}
  */
 export const Generation  = Object.freeze({
-    first: 'first',
-    second: 'second',
-    third: 'third',
-    fourth: 'fourth',
-    fifth: 'fifth',
-    sixth: 'sixth',
+    first: 1,
+    second: 2,
+    third: 3,
+    fourth: 4,
+    fifth: 5,
+    sixth: 6,
 });

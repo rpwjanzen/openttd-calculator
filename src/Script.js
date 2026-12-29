@@ -3,7 +3,6 @@
 import { Mass } from './Mass.js';
 import { Speed } from './Speed.js';
 import { Power } from './Power.js';
-import { TractiveEffort } from './TractiveEffort.js';
 import { TrackGauge } from './TrackGauge.js';
 import { Role } from './Role.js';
 import { allEngines } from './Engines.js';
@@ -15,7 +14,7 @@ function convertToDisplayUnits(speedUnits, speedsByEngineByDay) {
         const arr = speedsByEngineByDay[i];
         const rs = [];
         for (let j = 0; j < arr.length; j++) {
-            rs[j] = arr[j].toSpeedUnit(speedUnits);
+            rs[j] = Speed.MilesPerHour(arr[j]).toSpeedUnit(speedUnits);
         }
         results[i] = rs;
     }
@@ -34,24 +33,29 @@ function getEngines() {
     }
 
     // filter out roles that are not selected
+    let matchingRoles = [];
     switch (role) {
         case 'All':
-            engines = allEngines;
+            matchingRoles.push(
+                Role.GeneralPurpose,
+                Role.LightExpress,
+                Role.Express,
+                Role.HeavyExpress,
+                Role.SuperHeavyExpress,
+                Role.UltraHeavyExpress,
+            );
+            matchingRoles.push(
+                Role.GeneralPurpose,
+                Role.LightFreight,
+                Role.Freight,
+                Role.HeavyFreight,
+                Role.SuperHeavyFreight,
+                Role.UltraHeavyFreight,
+            );
             break;
 
         default:
-            let matchingRoles = [];
             switch (role) {
-                case 'Freight':
-                    matchingRoles.push(
-                        Role.GeneralPurpose,
-                        Role.LightFreight,
-                        Role.Freight,
-                        Role.HeavyFreight,
-                        Role.SuperHeavyFreight,
-                        Role.UltraHeavyFreight,
-                    );
-                    break;
                 case 'General Purpose / Express':
                     matchingRoles.push(
                         Role.GeneralPurpose,
@@ -62,27 +66,38 @@ function getEngines() {
                         Role.UltraHeavyExpress,
                     );
                     break;
-                case 'Railcars / Multiple-Unit Trains':
+                case 'Freight':
+                    matchingRoles.push(
+                        Role.GeneralPurpose,
+                        Role.LightFreight,
+                        Role.Freight,
+                        Role.HeavyFreight,
+                        Role.SuperHeavyFreight,
+                        Role.UltraHeavyFreight,
+                    );
+                    break;
+                case 'Railcars / Multiple-Unit Trains and Driving Van Trailers':
                     matchingRoles.push(
                         Role.MailRailcar,
                         Role.PassengerRailcarHighCapacitySuburban,
+                        Role.FreightRailcar,
+                        Role.PassengerRailcarExpress,
+                        Role.MailRailcarExpress,
+                        Role.FreightRailcar,
+                        Role.DrivingCab,
+                        Role.PassengerDrivingCab,
+                        Role.MailDrivingCab,
+                        Role.InterCityExpress
                     );
                     break;
-                case 'High Speed':
-                    matchingRoles.push(Role.HighSpeed);
-                    break;
-                case 'Very High Speed':
-                    matchingRoles.push(Role.VeryHighSpeed);
-                    break;
-                case 'Lolz':
-                    matchingRoles.push(
-                        Role.Joker
-                    );
+                case "Gronk! and Lolz":
+                    matchingRoles.push(Role.Gronk, Role.Lolz);
                     break;
             }
-            engines = allEngines.filter(x => matchingRoles.indexOf(x.role) !== -1);
             break;
     }
+    engines = allEngines.filter(x => matchingRoles.indexOf(x.role) !== -1);
+
     engines = engines.filter(x => trackGauges.includes(x.gauge));
 
     switch (gameplayMode) {
@@ -99,16 +114,16 @@ function getEngines() {
     return engines;
 }
 
-function createLabel(maxActualSpeed, engine, trainMass) {
+function createLabel(maxActualSpeedMph, engine, trainMass) {
     const speedUnits = getSpeedUnits();
-    let actualMaxSpeedText = maxActualSpeed.toText(speedUnits);
-    let maxSpeedText = engine.maxSpeed.toText(speedUnits);
+    let actualMaxSpeedText = Speed.MilesPerHour(maxActualSpeedMph).toText(speedUnits);
+    let maxSpeedText = Speed.MilesPerHour(engine.maxSpeed).toText(speedUnits);
 
-    const minTe = TractiveEffort.Kn(trainMass.mul(35).toTon() / 1000);
-    const isUnderTe = engine.te.toKn() < minTe.toKn();
-    const minPower = Power.KilowattHour(minTe.toKn() * engine.maxSpeed.toKmPerHour() / 3.6);
-    const isUnderpowered = engine.power.tokWh() < minPower.tokWh();
-    const isSlow = maxActualSpeed.toKmPerHour() / engine.maxSpeed.toKmPerHour() < 0.77;
+    const minTeKn = trainMass * 35 / 1000;
+    const isUnderTe = engine.te < minTeKn;
+    const minPowerKwh = minTeKn * engine.maxSpeed * 1.6 / 3.6;
+    const isUnderpowered = Power.Hp(engine.power).tokWh() < minPowerKwh;
+    const isSlow = maxActualSpeedMph / engine.maxSpeed < 0.77;
 
     if (isSlow || isUnderTe || isUnderpowered) {
         let en = engine.name + ' \uD83D\uDC0C';
@@ -123,18 +138,129 @@ function createLabel(maxActualSpeed, engine, trainMass) {
     }
 }
 
-function createLabels(engines, speedsByEngineByDay, trainMasses) {
+function createLabels(engines, speedMphsByEngineByDay, trainMasses) {
     const engineLabels = [];
     for (let i = 0; i < engines.length; i++) {
         const engine = engines[i];
-        const speedsByDay = speedsByEngineByDay[i];
-        const maxActualSpeed = speedsByDay.reduce((c, acc) => Speed.max(c, acc));
+        const speedMphsByDay = speedMphsByEngineByDay[i];
+        const maxActualSpeedMph = speedMphsByDay.reduce((c, acc) => Math.max(c, acc), 0);
 
-        engineLabels.push(createLabel(maxActualSpeed, engine, trainMasses[i]));
+        engineLabels.push(createLabel(maxActualSpeedMph, engine, trainMasses[i]));
     }
     return engineLabels;
 }
 
+/**
+ * Simulates an OpenTTD train accelerating from 0 km-ish/h tick by tick.
+ * 1 game tick = 2 physics half-ticks.
+ */
+function simulateTrainTickByTick({
+  powerHp,           // Total engine power in HP
+  maxTractiveEffort, // Total max TE in kN
+  weightTonnes,      // Total train mass in tonnes
+  maxSpeedKmhish,    // Max speed in km-ish/h (e.g., 160 for 100 mph)
+  numParts = 1,      // Total vehicles (engines + wagons)
+  airDragValue = 0,  // NewGRF air drag property (0 = auto-calculate)
+  maxTicks = 100     // Number of game ticks to simulate
+}) {
+  // 1. Air drag setup
+  let airDrag;
+  if (airDragValue === 0) {
+    airDrag = maxSpeedKmhish <= 10 ? 192 : Math.max(Math.floor(2048 / maxSpeedKmhish), 1);
+  } else {
+    airDrag = airDragValue === 1 ? 0 : airDragValue;
+  }
+  const cachedAirDrag = airDrag + Math.floor((3 * airDrag * numParts) / 20);
+  const airDragArea = 14;
+
+  // 2. Constants
+  const maxTeNewtons = Math.floor(maxTractiveEffort * 1000);
+  const powerWatts = powerHp * 746;
+  const axleResistance = 10 * weightTonnes;
+
+  // 3. Simulation state
+  let speed = 0;             // Current speed in km-ish/h
+  let subspeedAccel = 0;     // Fractional speed accumulator (0-255)
+  let subspeedPos = 0;       // Fractional sub-tile movement accumulator (0-255)
+  let subPositionsMoved = 0; // 16 sub-positions = 1 straight tile
+
+  const tickLog = [];
+
+  for (let tick = 1; tick <= maxTicks; tick++) {
+    // OpenTTD runs train movement/acceleration twice per game tick
+    for (let half = 0; half < 2; half++) {
+      // --- A. Calculate Acceleration (in 1/256th km-ish/h per half-tick) ---
+      let resistance = axleResistance;
+      resistance += weightTonnes * Math.floor(((speed + 512) * 15) / 512);
+      resistance += Math.floor((airDragArea * cachedAirDrag * speed * speed) / 1000);
+
+      let force;
+      if (speed > 0) {
+        force = Math.floor((powerWatts * 18) / (speed * 5));
+        if (force > maxTeNewtons) force = maxTeNewtons;
+      } else {
+        force = Math.min(maxTeNewtons, powerWatts);
+        force = Math.max(force, weightTonnes * 8 + resistance);
+      }
+
+      let accel = Math.trunc((force - resistance) / (weightTonnes * 4));
+      if (force < resistance && accel === 0) accel = -1;
+      if (force > resistance && accel === 0) accel = 1;
+
+      // --- B. Update Speed ---
+      const totalSubspeed = subspeedAccel + accel;
+      speed += Math.trunc(totalSubspeed / 256);
+      subspeedAccel = totalSubspeed % 256;
+      if (subspeedAccel < 0) {
+        speed -= 1;
+        subspeedAccel += 256;
+      }
+
+      if (speed > maxSpeedKmhish) {
+        speed = maxSpeedKmhish;
+        subspeedAccel = 0;
+      } else if (speed < 0) {
+        speed = 0;
+        subspeedAccel = 0;
+      }
+
+      // --- C. Advance Position ---
+      const moveUnits = subspeedPos + speed;
+      subPositionsMoved += Math.floor(moveUnits / 256);
+      subspeedPos = moveUnits % 256;
+    }
+
+    // Record state at the end of each full game tick
+    tickLog.push({
+      tick,
+      seconds: +(tick * 0.03).toFixed(2), // 1 tick = 30 ms at 1x speed
+      speedKmhish: speed,
+      tilesTraveled: +(subPositionsMoved / 16).toFixed(3)
+    });
+  }
+
+  return tickLog;
+}
+
+// Example: ~400 HP engine, 80 kN TE, 100 tonnes total weight, 112 km-ish/h max speed
+// console.table(
+//   simulateTrainTickByTick({
+//     powerHp: 400,
+//     maxTractiveEffort: 80,
+//     weightTonnes: 100,
+//     maxSpeedKmhish: 112,
+//     numParts: 4,
+//     maxTicks: 25
+//   })
+// );
+
+
+
+/**
+ * 
+ * @param {length: int} engines 
+ * @returns 
+ */
 function calculateEquilibriumSpeeds(engines) {
     const engineCount = getEngineCount();
     const trainLength = getTrainLength();
@@ -143,21 +269,29 @@ function calculateEquilibriumSpeeds(engines) {
 
     const equilibirumSpeeds = [];
     for (const engine of engines) {
-        const engineLength = engine.length;
+        const engineLength = engine.length / 16;
 
         const totalEngineLength = engineCount * engineLength;
         const carCount = Math.trunc((trainLength - totalEngineLength) / carLength);
-        const totalCarMass = loadedCarMass.mul(carCount);
-        const totalTrainMass = engine.mass.mul(engineCount).add(totalCarMass);
-        const totalEnginePower = engine.power.mul(engineCount);
-        const totalTe = engine.te.mul(engineCount);
-        const eqSpeed = calculateEquilibriumSpeed(totalTrainMass, carCount + engineCount, totalEnginePower, engine.maxSpeed, totalTe, false);
-        const minTe = TractiveEffort.Kn(totalTrainMass.mul(35).toTon() / 1000);
-        const isUnderTe = engine.te.toKn() < minTe.toKn();
-        const minPower = Power.KilowattHour(minTe.toKn() * engine.maxSpeed.toKmPerHour() / 3.6);
-        const isUnderpowered = engine.power.tokWh() < minPower.tokWh();
-        const isSlow = eqSpeed.toKmPerHour() / engine.maxSpeed.toKmPerHour() < 0.77;
-        equilibirumSpeeds.push({ engine: engine, speed: eqSpeed, mass: totalTrainMass, isSlow: isSlow, isUnderTe: isUnderTe, isUnderpowered: isUnderpowered });
+        const totalCarMass = loadedCarMass * carCount;
+        const totalTrainMassInTonne = engine.mass * engineCount + totalCarMass;
+        const totalEnginePowerInKwh = engine.power * engineCount;
+        const totalTeInKn = engine.te * engineCount;
+        const eqSpeedMph = calculateEquilibriumSpeed({
+            powerHp: totalEnginePowerInKwh,
+            maxTeKn: totalTeInKn,
+            massTonnes: totalTrainMassInTonne,
+            numParts: engineCount + carCount, // engines + wagons
+            maxSpeedMph: engine.maxSpeed,
+            slopeMassTonnes: 0,
+            slopeSteepness: 0,
+        });
+        const minTeKn = totalTrainMassInTonne * 35 / 1000;
+        const isUnderTe = engine.te < minTeKn;
+        const minPowerKwh = Power.KilowattHour(minTeKn * engine.maxSpeed * 1.6 / 3.6);
+        const isUnderpowered = Power.Hp(engine.power).tokWh() < minPowerKwh;
+        const isSlow = eqSpeedMph / engine.maxSpeed < 0.77;
+        equilibirumSpeeds.push({ engine: engine, speed: eqSpeedMph, mass: totalTrainMassInTonne, isSlow: isSlow, isUnderTe: isUnderTe, isUnderpowered: isUnderpowered });
     }
 
     equilibirumSpeeds.sort((a, b) => {
@@ -180,7 +314,7 @@ function calculateEquilibriumSpeeds(engines) {
             return -1;
         }
 
-        return b.speed.toKmPerHour() - a.speed.toKmPerHour();
+        return b.speed - a.speed;
     });
     return equilibirumSpeeds;
 }
@@ -212,7 +346,7 @@ function displayEquilibriumSpeeds(equilibirumSpeeds) {
         nameCell.appendChild(nameTextNode);
 
         const speedCell = row.insertCell(1);
-        const speedTextNode = document.createTextNode(e.speed.toText(speedUnits));
+        const speedTextNode = document.createTextNode(Speed.MilesPerHour(e.speed).toText(speedUnits));
         speedCell.appendChild(speedTextNode);
     }
 }
@@ -259,76 +393,56 @@ function recalculateChartData() {
     const carLength = getCarLength();
     const loadedCarMass = getLoadedCarMass();
 
-    const speedsByEngineByDay = [];
-    let topSpeed = Speed.KmPerHour(0);
+    const speedsMphByEngineByDay = [];
     const totalTrainMasses = [];
-    for (const engine of engines) {
-        topSpeed = Speed.max(engine.maxSpeed, topSpeed);
-        const engineLength = engine.length;
+    let topSpeedMph = 0;
 
+    for (const engine of engines) {
+        const engineLength = engine.length / 16;
         const totalEngineLength = engineCount * engineLength;
         const carCount = Math.trunc((trainLength - totalEngineLength) / carLength);
-        const totalCarMass = loadedCarMass.mul(carCount);
-        const totalTrainMass = engine.mass.mul(engineCount).add(totalCarMass);
+        const totalCarMass = loadedCarMass * carCount;
+        const totalTrainMass = (engine.mass * engineCount) + totalCarMass;
         totalTrainMasses.push(totalTrainMass);
-        const totalEnginePower = engine.power.mul(engineCount);
-        const totalTe = engine.te.mul(engineCount);
-        const dragCoefficient = 20 + 3 * (carCount + engineCount);
-        // const maxDays = 25; // this is actually 10 days (25 / 2.5) -> 10 days
-        const maxDays = 75;
 
-        // const initialSpeed = Speed.KmPerHour(2);
-        const initialSpeed = Speed.KmPerHour(14); // trains appear to hit 14km/h on first day
-        let currentSpeed = initialSpeed;
-        const speedsByDay = [initialSpeed];
-        let subspeed = 0;
-        for (let day = 0; day < maxDays; day++) {
-            const useSourceCode = false;
-            let nextSpeed;
-            if (!useSourceCode) {
-                // const dragCoefficient = 20 + 3 * (carCount + engineCount);
-                // nextSpeed = calculateNextSpeed(currentSpeed, totalTrainMass, carCount, dragCoefficient, totalEnginePower, engine.maxSpeed);
-                nextSpeed = calculateNextSpeed2(currentSpeed, totalTrainMass, carCount + engineCount, dragCoefficient, totalEnginePower, engine.maxSpeed, totalTe);
-            } else {
-                const trainTe = engine.te.mul(engineCount);
-                let [ns, s] = calculateNextSpeedFromSourceCode(
-                    currentSpeed, totalTrainMass, totalEnginePower, trainTe, engine.maxSpeed, subspeed
-                );
-                nextSpeed = ns;
-                subspeed = s;
-            }
+        const tickLog = simulateTrainTickByTick({
+            powerHp: engine.power * engineCount,
+            maxTractiveEffort: engine.te * engineCount,
+            weightTonnes: totalTrainMass,
+            maxSpeedKmhish: engine.maxSpeed * 1.6,
+            numParts: engineCount + carCount,
+            maxTicks: 74 * 45 // 74 ticks/day * 45 days
+        });
+        const speedsMph = tickLog.map(x => x.speedKmhish / 1.6);
+        topSpeedMph = Math.max(topSpeedMph, speedsMph.reduce((a, b) => Math.max(a,b)));
 
-            if (Speed.Zero.greaterThan(nextSpeed)) {
-                nextSpeed = Speed.Zero;
-            }
-            speedsByDay.push(nextSpeed);
-            currentSpeed = nextSpeed;
-            // topSpeed = Speed.max(currentSpeed, topSpeed);
-        }
-
-        speedsByEngineByDay.push(speedsByDay);
+        speedsMphByEngineByDay.push(speedsMph);
     }
-    // TODO: pick top 5 engines & order by achieved max speed
-    const engineLabels = createLabels(engines, speedsByEngineByDay, totalTrainMasses);
 
+    const engineLabels = createLabels(engines, speedsMphByEngineByDay, totalTrainMasses);
     const speedUnits = getSpeedUnits();
-    const data = convertToDisplayUnits(speedUnits, speedsByEngineByDay);
+    const data = convertToDisplayUnits(speedUnits, speedsMphByEngineByDay);
 
     if (data[0] !== undefined) {
-        // engineLabels.length = Math.min(5, engineLabels.length);
         legend = Chartist.plugins.legend({
             legendNames: engineLabels,
         });
-        // data.length = Math.min(5, data.length);
 
         lineChart = new Chartist.Line('#chart', {
             labels: Object.keys(data[0]),
             series: data,
         }, {
-            high: topSpeed.toSpeedUnit(speedUnits),
+            high: Speed.MilesPerHour(topSpeedMph).toSpeedUnit(speedUnits),
             low: 0,
             fullWidth: true,
-            axisX: { showLabel: false, showGrid: false },
+            axisX: {
+                showLabel: true,
+                showGrid: false,
+                    // Show only every 2nd label and shorten to 3 letters
+                labelInterpolationFnc: function(value, index) {
+                    return index % (74 * 5) === 0 ? (value / 74) : null;
+                },
+            },
             showPoint: false,
             plugins: [
                 legend
@@ -337,219 +451,80 @@ function recalculateChartData() {
     }
 }
 
-function calculateNextSpeed(currentSpeed, totalTrainMass, carCount, dragCoefficient, totalEnginePower, maxSpeed) {
-    // approx 120
-    const a = 120;
+function calculateEquilibriumSpeed({
+  powerHp,
+  maxTeKn,
+  massTonnes,
+  numParts,
+  maxSpeedMph,
+  slopeMassTonnes = 0,
+  slopeSteepness = 3,
+  airDragProp = 0,
+  isMaglev = false,
+}) {
+    const maxSpeedKmh = maxSpeedMph * 1.6;
+  // 1. Unit conversions matching OpenTTD's ground_vehicle.cpp
+  const powerWatts = powerHp * 746; // 1 hp = 746 W in OpenTTD
+  const maxTeNewtons = maxTeKn * 1000;
 
-    // maybe 35 only on flat terrain? 335 on uphill?
-    const u = 35;
-    const q = 60 * carCount * getSi();
+  // 2. Air drag coefficient (cached_air_drag)
+  let baseAirDrag;
+  if (airDragProp === 0) {
+    baseAirDrag = maxSpeedKmh <= 10 ? 192 : Math.max(Math.floor(2048 / maxSpeedKmh), 1);
+  } else {
+    baseAirDrag = airDragProp === 1 ? 0 : airDragProp;
+  }
+  const cachedAirDrag = baseAirDrag + Math.floor((3 * baseAirDrag * numParts) / 20);
+  const airDragArea = 14; // Train::GetAirDragArea() is 14 (6 for road vehicles)
 
-    // from https://wiki.openttd.org/en/Archive/Source/OpenTTDDevBlackBook/Simulation/Train%20Acceleration
-    const currentSpeedInMph = currentSpeed.toMilesPerHour();
-    const frictionForceInN = 4 * (
-        (1.3 * totalTrainMass.toTon()) +
-        (60 * carCount) + (u * totalTrainMass.toTon() * currentSpeedInMph * 0.001) +
-        ((a * dragCoefficient * currentSpeedInMph * currentSpeedInMph) / 10000) +
-        q
-    );
-    const accelerationForceInN = (2.2 * totalEnginePower.tokWh() * 1000) / currentSpeedInMph;
+  // 3. Static, rolling, and slope resistances (in Newtons)
+  // Axle resistance = 10 N per part; Rolling friction = 35 N per tonne (for trains)
+  const axleAndRollingResistance = isMaglev ? 0 : numParts * 10 + massTonnes * 35;
+  // Slope resistance = mass_on_slope * slope_steepness * 100 N
+  const slopeResistance = slopeMassTonnes * slopeSteepness * 100;
+  const constantResistance = axleAndRollingResistance + slopeResistance;
 
-    // acceleration is in units of 256 of a km/h-ish per half-tick
-    const acceleration = (accelerationForceInN - frictionForceInN) / (4 * totalTrainMass.toTon());
+  // Helper to compute net force (Force - Resistance) at a given speed v (km/h)
+  const getNetForce = (v) => {
+    const airResistance = Math.floor((airDragArea * cachedAirDrag * v * v) / 1000);
+    const totalResistance = constantResistance + airResistance;
 
-    // approx matches game results
-    const accelPerDay = 185; // 185 = 74 + 74 + (74/2) = 2.5 days?
-
-    const nextSpeed = Speed.min(
-        currentSpeed.add(Speed.KmPerHour((acceleration / 1000) * accelPerDay)),
-        maxSpeed
-    );
-
-    return nextSpeed;
-}
-
-/**
- * from https://wiki.openttd.org/en/Manual/Game%20Mechanics/#trains , OpenTTD 1.6.1
- */
-function calculateNextSpeed2(currentSpeed, totalTrainMass, trainParts, dragCoefficient, totalEnginePower, maxSpeed, maxTe) {
-    const maxTeInKn = maxTe.toKn();
-    const maxPowerInHp = totalEnginePower.toHp();
-    const massInTonnes = totalTrainMass.toTonne();
-    const maxSpeedInKmH = maxSpeed.toKmPerHour();
-    const airDragValue = Math.min(192, Math.max(1, Math.floor(2048 / maxSpeedInKmH)));
-    const currentSpeedInKmH = currentSpeed.toKmPerHour();
-
-    const forceInN = Math.min(maxTeInKn * 1000, Math.floor((maxPowerInHp * 746) / (currentSpeedInKmH * 5 / 18)));
-    const slopeForceInN = 0;
-    const axleFrictionInN = massInTonnes * 10;
-    const rollingFrictionInN = Math.floor((currentSpeedInKmH + 512) * 15 / 512) * massInTonnes;
-    const airDragCoefficient = 14 * Math.floor(airDragValue * (1 + trainParts * 3 / 20)) / 1000;
-    const airDragInN = Math.floor(airDragCoefficient * currentSpeedInKmH * currentSpeedInKmH);
-    // in 256th of a km/h per half-tick -> 128th of a km/h per tick?
-    const accelerationInN = (forceInN - (slopeForceInN + axleFrictionInN + rollingFrictionInN + airDragInN)) / (massInTonnes * 4);
-    const accelPerDay = 185; // 185 = 74 + 74 + (74/2) = 2.5 days?
-    const nextSpeed = Speed.min(
-        currentSpeed.add(Speed.KmPerHour((accelerationInN / (512 * 2)) * accelPerDay)),
-        maxSpeed
-    );
-    return nextSpeed;
-}
-
-/**
- *
- * @param massOfPartsOnInclineInT
- * @param massOfPartsOnDeclineInT
- * @param slopeSteepness 1-10, default 3
- */
-function getSlopeResistanceFromSourceCode(massOfPartsOnInclineInT, massOfPartsOnDeclineInT, slopeSteepness) {
-    return massOfPartsOnInclineInT * slopeSteepness * 100 - massOfPartsOnDeclineInT * slopeSteepness * 100;
-}
-
-/**
- *
- * @param {Speed} currentSpeed
- * @param {Mass} trainMass
- * @param {Power} trainPower
- * @param {TractiveEffort} trainMaxTe
- * @param {number} slopeResistanceInN
- * @param {Speed} maxSpeed
- * @param {boolean} isMaglev
- * @param {boolean} isInTunnel
- * @returns {number} in 256th of a km/hish per half-tick
- */
-function getAccelerationFromSourceCode(currentSpeed, trainMass, trainPower, trainMaxTe, slopeResistanceInN, maxSpeed, isMaglev, isInTunnel) {
-    // OpenTTD v1.11.2
-    // ground_vehicle.cpp::GetAcceleration()
-    const speed = currentSpeed.toKmPerHour();
-
-    let resistance = 0;
-    // train.h::GetAirDragArea()
-    const area = isInTunnel ? 28 : 14;
-    if (!isMaglev) {
-        const axleResistance = 10 * trainMass.toTon();
-        // cached_axle_resistance
-        resistance = axleResistance;
-        // train.h::GetRollingFriction()
-        const rollingFriction = 15 * (512 + currentSpeed.toKmPerHour()) / 512;
-        resistance += trainMass.toTon() * rollingFriction;
-    }
-
-    // air drag co-efficient of vehicle (only affects first engine)
-    // assume depends on max speed; ground_vehicle.cpp::PowerChanged()
-    // assume all engines have air drag
-    let airDrag = 0;
-    if (maxSpeed.lessThanOrEqualTo(Speed.KmPerHour(10))) {
-        airDrag = 192;
+    let tractiveForce;
+    if (isMaglev) {
+      tractiveForce = Math.floor(powerWatts / 25);
+    } else if (v === 0) {
+      tractiveForce = maxTeNewtons;
     } else {
-        airDrag = Math.max(Speed.KmPerHour(2028).divSpeed(maxSpeed), 1);
-    }
-    resistance += (area * airDrag * speed * speed) / 1000;
-
-    // train.h::GetSlopeResistance()
-    resistance += slopeResistanceInN;
-
-    // train.h::GetAccelerationStatus()
-    const isAccelerating = true;
-
-    // to Kw
-    const power = trainPower.toHp() * 74611; // OpenTTD HP is in mechanical/imperial horsepower
-    let force;
-    const isMoving = currentSpeed.greaterThan(Speed.Zero);
-    if (isMoving) {
-        if (!isMaglev) {
-            force = power * 18 / currentSpeed.mul(5).toMilesPerHour();
-        } else {
-            force = power / 25;
-        }
-    } else { // "kickoff" acceleration from a standstill
-        force = (isAccelerating && !isMaglev) ? Math.min(trainMaxTe.toKn(), power) : power;
-        force = Math.max(force, (trainMass.toTon() * 8) + resistance);
+      // Force = Power / v(m/s) = (Power * 18) / (v(km/h) * 5)
+      tractiveForce = Math.min(maxTeNewtons, Math.floor((powerWatts * 18) / (v * 5)));
     }
 
-    if (isAccelerating) {
-        // determine if two numbers are "equal"
-        if (Math.abs(force - resistance) < Number.EPSILON) {
-            return 0;
-        }
+    return tractiveForce - totalResistance;
+  };
 
-        const accel = (force - resistance) / (trainMass.toTon() * 4);
-        return force < resistance ? Math.min(-1, accel) : Math.max(1, accel);
-    } else { // is braking
-        return Math.min(-force - resistance, -10000) / trainMass.toTon();
+  // Check if train can even start moving from 0 km/h
+  if (getNetForce(0) <= 0) {
+    return 0;
+  }
+
+  // Check if train still has positive acceleration at its top speed
+  if (getNetForce(maxSpeedKmh) >= 0) {
+    return maxSpeedKmh / 1.6;
+  }
+
+  // 4. Binary search for exact speed where Force == Resistance
+  let low = 0;
+  let high = maxSpeedKmh;
+  for (let i = 0; i < 40; i++) {
+    const mid = (low + high) / 2;
+    if (getNetForce(mid) > 0) {
+      low = mid;
+    } else {
+      high = mid;
     }
-}
+  }
 
-function calculateNextSpeedFromSourceCode(currentSpeed, trainMass, trainPower, trainMaxTe, maxSpeed, subspeed) {
-    const massOfPartsOnInclineInT = 0;
-    const massOfPartsOnDeclineInT = 0;
-    const slopeSteepness = 3;
-    const slopeResistanceInN = getSlopeResistanceFromSourceCode(massOfPartsOnInclineInT, massOfPartsOnDeclineInT, slopeSteepness);
-    const isMagLev = false;
-    const isInTunnel = false;
-    const accel = getAccelerationFromSourceCode(currentSpeed, trainMass, trainPower, trainMaxTe, slopeResistanceInN, maxSpeed, isMagLev, isInTunnel);
-
-    // ground_vehicle.hpp::DoUpdateSpeed
-    // subspeed starts at 0.
-    const spd = subspeed + accel;
-    subspeed = spd & 0xFF;
-
-    let tempMax = maxSpeed;
-    if (currentSpeed.greaterThan(maxSpeed)) {
-        tempMax = Speed.max(
-            currentSpeed.sub(currentSpeed.div(10).sub(Speed.KmPerHour(1))),
-            maxSpeed
-        );
-    }
-    console.log(spd >> 8);
-    currentSpeed = Speed.max(
-        Speed.min(currentSpeed.add(Speed.KmPerHour(spd >> 8)), tempMax),
-        Speed.KmPerHour(2)
-    );
-
-    return [currentSpeed, subspeed];
-}
-
-function calculateEquilibriumSpeed(totalTrainMass, trainPartCount, totalEnginePower, maxSpeed, totalEngineTe, isInTunnel) {
-    const maxPowerInHp = totalEnginePower.toHp();
-    const maxSpeedInKmH = maxSpeed.toKmPerHour();
-    // NewGRF-specific; using default calculation here
-    const airDragOfFirstEngine = Math.min(192, Math.max(1, Math.floor(2048 / maxSpeedInKmH)));
-    const massOfPartsOnInclineInT = 0;
-    const massOfPartsOnDeclineInT = 0;
-    // 1-10, default is 3
-    const slopeSteepness = 3;
-    const currentSpeedInKmH = maxSpeed.toKmPerHour();
-
-    const slopeForceInN = massOfPartsOnInclineInT * slopeSteepness * 100 - massOfPartsOnDeclineInT * slopeSteepness * 100;
-    const axleFrictionForceInN = totalTrainMass.toTon() * 10;
-    const rollingFrictionInN =
-        // train.h: GetRollingFriction
-        Math.floor((currentSpeedInKmH + 512) * 15 / 512) * totalTrainMass.toTon();
-    let airDragCoefficient = 14 * Math.floor(airDragOfFirstEngine * (1 + trainPartCount * 3 / 20)) / 1000;
-    let airDragInN = Math.floor(airDragCoefficient * currentSpeedInKmH * currentSpeedInKmH);
-    if (isInTunnel) {
-        airDragInN = airDragInN * 2;
-    }
-
-    const p = (slopeForceInN + axleFrictionForceInN + rollingFrictionInN) / airDragCoefficient;
-    const q = (-maxPowerInHp * 746 * 18 / 5) / airDragCoefficient;
-    const c = Math.pow(
-        27 / 2 * q + Math.pow(
-            Math.pow((27 / 2 * q), 2) + 27 * Math.pow(p, 3),
-            (1 / 2)
-        ),
-        (1 / 3)
-    );
-    const equilibriumSpeed = Math.max(1, Math.min(
-        maxSpeedInKmH,
-        Math.min(
-            p / c - c / 3,
-            Math.pow(Math.max(0, totalEngineTe.toKn() * 1000 / airDragCoefficient - p), (1 / 2))
-        )
-    ));
-
-    return Speed.KmPerHour(equilibriumSpeed);
+  return (Math.round(low * 10) / 10) / 1.6;
 }
 
 function getSpeedUnits() {
@@ -569,7 +544,7 @@ function getCarLength() {
     return parseFloat(v);
 }
 function getLoadedCarMass() {
-    return Mass.Tonne(parseInt(document.querySelector('#carMass').value));
+    return Mass.Tonne(parseInt(document.querySelector('#carMass').value)).toTonne();
 }
 function getRole() {
     return document.querySelector('#roles').value;
@@ -578,20 +553,24 @@ function getTrackGauges() {
     const trackGauge = document.querySelector('#trackGauge').value;
     switch (trackGauge) {
         case TrackGauge.narrow:
-            return [TrackGauge.narrow];
+            return ["NG"];
         case 'All':
-            return [TrackGauge.electric, TrackGauge.metro, TrackGauge.narrow, TrackGauge.standard];
+            return ["METRO", "NG", "RAIL"];
         case 'Standard/Electric':
-            return [TrackGauge.electric, TrackGauge.standard];
+            return ["RAIL"];
         default:
             return [];
     }
 }
 
 function getGeneration() {
-    return document.querySelector('#generation').value;
+    return parseInt(document.querySelector('#generation').value, 10);
 }
 
+/**
+ * 
+ * @returns string|null
+ */
 function getGameplayMode() {
     return document.querySelector('#gameplayMode').value;
 }

@@ -3,9 +3,9 @@
  * @enum {string}
  */
 export const TrackGauge = Object.freeze({
-    metro :"Metro",
-    standard: "Standard",
-    narrow: "Narrow",
+    METRO :"Metro",
+    RAIL: "Standard",
+    NG: "Narrow",
     electric: "Electric"
 });
 
